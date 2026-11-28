@@ -11,11 +11,7 @@ import {
   GameState,
   LeaderboardEntry,
 } from './types';
-import {
-  startTournamentAction,
-  submitAnswerAction,
-  advanceQuestionAction,
-} from './actions';
+import { tournamentEngine } from './engine';
 
 export function useGameRoom(code: string) {
   const [loading, setLoading] = useState(true);
@@ -231,7 +227,7 @@ export function useGameRoom(code: string) {
         const next = Math.max(0, prev - 1);
         if (next === 0 && currentPlayer?.is_host && tournament && !autoAdvanceFiredRef.current) {
           autoAdvanceFiredRef.current = true;
-          advanceQuestionAction(tournament.id).catch((err) => {
+          tournamentEngine.advanceQuestion(tournament.id).catch((err) => {
             console.error('Auto-advance failed:', err);
           });
         }
@@ -246,7 +242,7 @@ export function useGameRoom(code: string) {
   const handleStartGame = async () => {
     if (!tournament) return;
     try {
-      await startTournamentAction(tournament.id);
+      await tournamentEngine.startTournament(tournament.id);
       await fetchRoomData();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Failed to start game.');
@@ -258,7 +254,7 @@ export function useGameRoom(code: string) {
 
     try {
       setSubmittingAnswer(true);
-      await submitAnswerAction(tournament.id, currentQuestion.id, optionIndex);
+      await tournamentEngine.submitAnswer(tournament.id, currentQuestion.id, optionIndex);
       await fetchRoomData();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Failed to submit answer.');

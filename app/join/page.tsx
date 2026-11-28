@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { joinTournamentAction } from '@/lib/game/actions';
+import { tournamentEngine } from '@/lib/game/engine';
 import { persistRoomSession } from '@/lib/game/session';
 
 export default function JoinTournamentPage() {
@@ -37,7 +37,7 @@ export default function JoinTournamentPage() {
 
     try {
       setSubmitting(true);
-      const res = await joinTournamentAction(trimmedCode, trimmedNickname);
+      const res = await tournamentEngine.joinTournament(trimmedCode, trimmedNickname);
       persistRoomSession(res.tournamentId, res.playerId);
       router.push(`/room/${res.code}`);
     } catch (err: unknown) {

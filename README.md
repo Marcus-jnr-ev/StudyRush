@@ -1,34 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StudyRush
+
+Mobile-first Next.js 16 + Tailwind CSS v4 PWA where students upload PDF study materials, generate AI quiz tournaments with Gemini, and compete in real-time multiplayer rooms powered by Supabase.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    User((Host or Player)) --> Proxy["Proxy Auth Guard (proxy.ts / middleware.ts)"]
+
+    subgraph WebApp["Web App (Next.js App Router)"]
+        Landing["Landing (app/page.tsx)"]
+        Auth["Auth Pages (app/auth/*)"]
+        DashboardPage["Dashboard Server Page (app/dashboard/page.tsx)"]
+        DashboardView["Dashboard UI (DashboardView.tsx)"]
+        Profile["Profile (app/profile/page.tsx)"]
+        Create["Create Room & PDF Upload (app/create/page.tsx)"]
+        Join["Join Room (app/join/page.tsx)"]
+    end
+
+    Proxy --> WebApp
+    Auth -->|"signIn / signUp / OAuth"| BrowserClient["Supabase Browser Client (lib/supabase/client.ts)"]
+    DashboardPage -->|"get_my_dashboard_stats"| ServerClient["Supabase Server Client (lib/supabase/server.ts)"]
+    DashboardPage --> DashboardView
+    DashboardView -->|"signOut"| BrowserClient
+    Profile -->|"getUser"| ServerClient
+
+    subgraph QuestionGen["AI Question Generation"]
+        SignedUrlAPI["POST /api/get-signed-url"]
+        StartGenAPI["POST /api/start-generation"]
+        GenQuestions["Gemini Generator (lib/gemini/generateQuestions.ts)"]
+    end
+
+    Create -->|"createTournamentShellAction"| Actions["Tournament & PDF Actions (lib/game/actions.ts)"]
+    Create -->|"1. request signed URL"| SignedUrlAPI -->|"getSignedUploadUrlAction"| Actions
+    Create -->|"2. direct PUT PDF"| Storage[("Supabase Storage (study-materials)")]
+    Create -->|"3. trigger generation"| StartGenAPI -->|"startQuestionGenerationAction"| Actions
+    Actions -->|"download PDF"| Storage
+    Actions -->|"generate MCQs"| GenQuestions -->|"File API + generateContent"| GeminiAPI[["Google Gemini API"]]
+
+    subgraph Gameplay["Tournament Gameplay"]
+        Room["Room Dispatcher (app/room/[code]/page.tsx)"]
+        Hook["Live Game State (lib/game/useGameRoom.ts)"]
+        Engine["Engine Adapter (lib/game/engine.ts)"]
+        Lobby["LobbyView.tsx"]
+        Question["QuestionView.tsx"]
+        Timer["QuestionTimer.tsx"]
+        Reveal["RevealView.tsx"]
+        Final["FinalView.tsx"]
+    end
+
+    User -->|"opens /room/[code]"| Room
+    Room --> Hook
+    Room --> Lobby & Question & Reveal & Final
+    Question --> Timer
+    Join -->|"joinTournament"| Engine
+    Hook -->|"start / submit / advance"| Engine
+    Engine --> Actions
+    Hook -->|"Realtime + queries"| BrowserClient
+
+    subgraph Coins["Coins & Wallet"]
+        WalletPage["Wallet Page (app/wallet/page.tsx)"]
+        CoinAPIs["Coin API Routes (/api/coins/*)"]
+        CoinConfig["Coin Packs (lib/coins/config.ts)"]
+        CoinActions["Coin Actions (lib/coins/actions.ts)"]
+    end
+
+    WalletPage -->|"lists packs"| CoinConfig
+    WalletPage -->|"balance / checkout / verify"| CoinAPIs
+    CoinAPIs -->|"reads packs"| CoinConfig
+    CoinAPIs -->|"wallet RPCs"| CoinActions
+    CoinAPIs -->|"verify live payment"| Paystack[["Paystack API"]]
+
+    Actions -->|"SECURITY DEFINER RPCs"| Supabase[("Supabase Postgres + RLS")]
+    CoinActions -->|"SECURITY DEFINER RPCs"| Supabase
+    ServerClient --> Supabase
+    BrowserClient --> Supabase
+```
 
 ## Getting Started
 
-First, run the development server:
+1. **Install dependencies**
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+   ```bash
+   npm ci
+   ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. **Configure environment variables** in `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL` (optional, defaults to `gemini-2.5-flash`)
+   - `PAYSTACK_PUBLIC_KEY` / `PAYSTACK_SECRET_KEY` (optional; omit for demo checkout mode)
 
-## Learn More
+3. **Run Supabase migrations** in `supabase/migrations/` in chronological order.
 
-To learn more about Next.js, take a look at the following resources:
+4. **Verify & run locally**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```bash
+   npm run typecheck
+   npm run lint
+   npm run build
+   npm run dev
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open [http://localhost:3000](http://localhost:3000) in your browser.

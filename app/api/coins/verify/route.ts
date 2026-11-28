@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { COIN_PACKAGES } from '@/lib/coins/config';
+import { purchaseCoinPackAction } from '@/lib/coins/actions';
 
 export async function POST(request: Request) {
   try {
@@ -46,16 +47,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Invalid demo checkout reference.' }, { status: 400 });
       }
 
-      const { data, error } = await supabase.rpc('purchase_coin_pack', { p_pack_key: selectedPack.key });
-
-      if (error) {
-        return NextResponse.json({ error: error.message || 'Unable to verify demo checkout.' }, { status: 500 });
-      }
-
+      const result = await purchaseCoinPackAction(selectedPack.key);
       return NextResponse.json({
         success: true,
         reference,
-        balance: Number((data as { balance?: number } | null)?.balance ?? 0),
+        balance: result.balance,
         mode: 'demo',
       });
     }
@@ -79,15 +75,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
     }
 
-    const { data, error } = await supabase.rpc('purchase_coin_pack', { p_pack_key: selectedPack.key });
-    if (error) {
-      return NextResponse.json({ error: error.message || 'Unable to credit wallet.' }, { status: 500 });
-    }
-
+    const result = await purchaseCoinPackAction(selectedPack.key);
     return NextResponse.json({
       success: true,
       reference,
-      balance: Number((data as { balance?: number } | null)?.balance ?? 0),
+      balance: result.balance,
       mode: 'paystack',
     });
   } catch (error: unknown) {

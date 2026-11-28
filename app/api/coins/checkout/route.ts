@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { COIN_PACKAGES } from '@/lib/coins/config';
+import { ensureWalletAction } from '@/lib/coins/actions';
 
 function buildDemoReference(packKey: string) {
   return `demo_${packKey}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -21,10 +22,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unsupported coin pack selected.' }, { status: 400 });
     }
 
-    const { error: walletError } = await supabase.rpc('ensure_user_wallet');
-    if (walletError) {
-      return NextResponse.json({ error: walletError.message || 'Unable to create wallet.' }, { status: 500 });
-    }
+    await ensureWalletAction();
 
     const paystackSecretKey = process.env.PAYSTACK_SECRET_KEY;
     const paystackPublicKey = process.env.PAYSTACK_PUBLIC_KEY;
