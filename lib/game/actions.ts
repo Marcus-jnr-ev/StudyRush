@@ -1,8 +1,18 @@
-// Clean implementation of game actions (see analysis for full content)
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { TournamentStatus } from '../types/database';
 import { ITournamentEngine } from './types';
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function sanitizePdfFileName(fileName: string): string {
+  const baseName = fileName.split(/[/\\]/).pop() || 'study-material.pdf';
+  const cleaned = baseName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleaned.length > 0 ? cleaned.slice(0, 120) : 'study-material.pdf';
+}
 
 export const createTournamentAction: ITournamentEngine['createTournament'] = async (name, hostNickname) => {
   const supabase = await createClient();
@@ -100,7 +110,7 @@ export const advanceQuestionAction: ITournamentEngine['advanceQuestion'] = async
     throw new Error(error.message || 'Failed to advance question.');
   }
 
-  const result = data as { success: boolean; status: any; current_question_position: number };
+  const result = data as { success: boolean; status: TournamentStatus; current_question_position: number };
 
   return {
     success: result.success,
@@ -109,8 +119,6 @@ export const advanceQuestionAction: ITournamentEngine['advanceQuestion'] = async
   };
 };
 
-
-// ----- New Stage 3 PDF & Gemini actions -----
 /** Creates a tournament shell (without seeded questions) and returns its IDs. */
 export const createTournamentShellAction = async (name: string, hostNickname: string) => {
   const supabase = await createClient();
@@ -131,78 +139,115 @@ export const createTournamentShellAction = async (name: string, hostNickname: st
 };
 
 /** Generates a signed upload URL for a PDF file belonging to a tournament. */
-export const getSignedUploadUrlAction = async (tournamentId: string, originalFileName: string, fileSize?: number) => {
+export const getSignedUploadUrlAction = async (
+  tournamentId: string,
+  originalFileName: string,
+  fileSize: number
+) => {
   const supabase = await createClient();
-  const path = `tournament_materials/${tournamentId}/${Date.now()}_${originalFileName}`;
-  const { data, error } = await supabase.storage.from('study-materials').createSignedUploadUrl(path);
-  if (error) {
+  const safeFileName = sanitizePdfFileName(originalFileName);
+  const path = `tournament_materials/${tournamentId}/${Date.now()}_${safeFileName}`;
+
+  const { data, error } = await supabase.storage
+    .from('study-materials')
+    .createSignedUploadUrl(path);
+
+  if (error || !data) {
     console.error('Failed to create signed upload URL:', error);
-    throw new Error(error.message || 'Unable to obtain signed upload URL.');
+    throw new Error(error?.message || 'Unable to obtain signed upload URL.');
   }
-  const { error: insertErr } = await supabase.from('tournament_materials').upsert({
-    tournament_id: tournamentId,
-    storage_path: path,
-    original_filename: originalFileName,
-    file_size: fileSize ?? 0,
-    mime_type: 'application/pdf',
-    generation_status: 'uploaded',
+
+  const { error: registerErr } = await supabase.rpc('register_tournament_material', {
+    p_tournament_id: tournamentId,
+    p_storage_path: path,
+    p_original_filename: safeFileName,
+    p_file_size: fileSize,
   });
-  if (insertErr) {
-    console.error('Failed to insert tournament_materials record:', insertErr);
-    throw new Error(insertErr.message || 'Failed to record tournament material.');
+
+  if (registerErr) {
+    console.error('Failed to register tournament material:', registerErr);
+    throw new Error(registerErr.message || 'Failed to record tournament material.');
   }
+
   return { signedUrl: data.signedUrl, path };
 };
 
 /** Starts the Gemini question generation pipeline for a given tournament. */
 export const startQuestionGenerationAction = async (tournamentId: string) => {
   const supabase = await createClient();
+
   const { data: material, error: matErr } = await supabase
     .from('tournament_materials')
     .select('storage_path')
     .eq('tournament_id', tournamentId)
     .single();
+
   if (matErr || !material) {
     console.error('Material record not found for tournament:', matErr);
     throw new Error('Tournament material not found.');
   }
-  const { data: fileBlob, error: dlErr } = await supabase.storage.from('study-materials').download(material.storage_path);
+
+  const { data: fileBlob, error: dlErr } = await supabase.storage
+    .from('study-materials')
+    .download(material.storage_path);
+
   if (dlErr || !fileBlob) {
     console.error('Failed to download PDF from storage:', dlErr);
     throw new Error('Unable to retrieve uploaded PDF.');
   }
+
   const arrayBuffer = await fileBlob.arrayBuffer();
   const pdfBuffer = Buffer.from(arrayBuffer);
-  await supabase.from('tournament_materials').update({ generation_status: 'processing' }).eq('tournament_id', tournamentId);
+
+  const { error: processingErr } = await supabase.rpc('set_tournament_material_status', {
+    p_tournament_id: tournamentId,
+    p_generation_status: 'processing',
+    p_error_message: null,
+  });
+
+  if (processingErr) {
+    console.error('Failed to mark material as processing:', processingErr);
+    throw new Error(processingErr.message || 'Unable to update generation status.');
+  }
+
   try {
     const { generateQuestionsFromPdfBuffer } = await import('@/lib/gemini/generateQuestions');
     const questions = await generateQuestionsFromPdfBuffer(pdfBuffer, material.storage_path);
-    const questionInserts = questions.map((q, idx) => ({
-      tournament_id: tournamentId,
-      question_text: q.question_text,
-      options: q.options,
-      position: idx + 1,
-    }));
-    const { data: insertedQuestions, error: insertQErr } = await supabase.from('questions').insert(questionInserts).select('id, correct_option_index');
-    if (insertQErr) {
-      console.error('Failed to insert questions:', insertQErr);
-      throw new Error('Database insertion error for questions.');
-    }
-    const secretInserts = (insertedQuestions as any[]).map((q) => ({
-      question_id: q.id,
-      correct_option_index: q.correct_option_index,
-    }));
-    if (secretInserts.length) {
-      const { error: secretErr } = await supabase.from('question_secrets').insert(secretInserts);
-      if (secretErr) {
-        console.warn('Failed to insert question secrets:', secretErr);
+
+    const { data: insertedCount, error: replaceErr } = await supabase.rpc(
+      'replace_generated_tournament_questions',
+      {
+        p_tournament_id: tournamentId,
+        p_questions: questions,
       }
+    );
+
+    if (replaceErr) {
+      console.error('Failed to save generated questions:', replaceErr);
+      throw new Error(replaceErr.message || 'Database insertion error for questions.');
     }
-    await supabase.from('tournament_materials').update({ generation_status: 'ready' }).eq('tournament_id', tournamentId);
-    return { success: true, count: questions.length };
-  } catch (genErr: any) {
+
+    const { error: readyErr } = await supabase.rpc('set_tournament_material_status', {
+      p_tournament_id: tournamentId,
+      p_generation_status: 'ready',
+      p_error_message: null,
+    });
+
+    if (readyErr) {
+      console.warn('Failed to mark material as ready:', readyErr);
+    }
+
+    return { success: true, count: Number(insertedCount ?? questions.length) };
+  } catch (genErr: unknown) {
+    const message = getErrorMessage(genErr, 'Unknown generation error.');
     console.error('Question generation failed:', genErr);
-    await supabase.from('tournament_materials').update({ generation_status: 'failed', error_message: genErr.message }).eq('tournament_id', tournamentId);
-    throw new Error('Failed to generate questions: ' + genErr.message);
+
+    await supabase.rpc('set_tournament_material_status', {
+      p_tournament_id: tournamentId,
+      p_generation_status: 'failed',
+      p_error_message: message,
+    });
+
+    throw new Error('Failed to generate questions: ' + message);
   }
 };

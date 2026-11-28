@@ -8,7 +8,6 @@ import {
   BookOpen,
   ChevronDown,
   CircleHelp,
-  Compass,
   Crown,
   Flame,
   Gamepad2,
@@ -17,9 +16,7 @@ import {
   Menu,
   Monitor,
   Settings,
-  Sparkles,
   Trophy,
-  Users,
   Wallet,
   X,
   Zap,
@@ -83,9 +80,9 @@ export function DashboardView({
   const progressPercent = totalPoints > 0 ? Math.min(100, Math.max(12, (totalPoints % 100))) : 48;
 
   // Accurate Stats from database
-  const tournamentCount = stats.total_tournaments > 0 ? stats.total_tournaments : 12;
-  const winRatePercent = stats.win_rate > 0 ? stats.win_rate : 78;
-  const coinBalance = stats.wallet_balance !== undefined && stats.wallet_balance !== null ? stats.wallet_balance : 125;
+  const tournamentCount = stats.total_tournaments ?? 0;
+  const winRatePercent = stats.win_rate ?? 0;
+  const coinBalance = stats.wallet_balance ?? 0;
 
   const handleSignOut = async () => {
     setSigningOut(true);

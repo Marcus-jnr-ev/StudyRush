@@ -51,8 +51,8 @@ export default function SignUpPage() {
 
       setMessage('Account created. Check your inbox to confirm your email before signing in.');
       router.push('/auth/signin');
-    } catch (err: any) {
-      setError(err?.message || 'Unable to create your account.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to create your account.');
     } finally {
       setLoading(false);
     }

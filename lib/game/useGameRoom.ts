@@ -29,7 +29,7 @@ export function useGameRoom(code: string) {
   const [playerAnswers, setPlayerAnswers] = useState<PlayerAnswerRecord[]>([]);
   const [myAnswer, setMyAnswer] = useState<PlayerAnswerRecord | null>(null);
 
-  const [gameState, setGameState] = useState<GameState>('lobby');
+  const [isRevealPhase, setIsRevealPhase] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(15);
   const [revealSecondsLeft, setRevealSecondsLeft] = useState<number>(5);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
@@ -40,7 +40,7 @@ export function useGameRoom(code: string) {
     try {
       const user = await requireAuthenticatedUser();
       if (!user) {
-        setError('Unable to initialize the anonymous user for this room.');
+        setError('Unable to initialize the user for this room.');
         setLoading(false);
         return;
       }
@@ -124,16 +124,19 @@ export function useGameRoom(code: string) {
       }
 
       setLoading(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error fetching room data:', err);
-      setError(err.message || 'Failed to load tournament room.');
+      setError(err instanceof Error ? err.message : 'Failed to load tournament room.');
       setLoading(false);
     }
   }, [code]);
 
   // Initial load
   useEffect(() => {
-    fetchRoomData();
+    const timer = setTimeout(() => {
+      void fetchRoomData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchRoomData]);
 
   // Realtime Subscription
@@ -152,7 +155,7 @@ export function useGameRoom(code: string) {
           filter: `id=eq.${tournament.id}`,
         },
         () => {
-          fetchRoomData();
+          void fetchRoomData();
         }
       )
       .on(
@@ -164,7 +167,7 @@ export function useGameRoom(code: string) {
           filter: `tournament_id=eq.${tournament.id}`,
         },
         () => {
-          fetchRoomData();
+          void fetchRoomData();
         }
       )
       .on(
@@ -176,7 +179,7 @@ export function useGameRoom(code: string) {
           filter: `tournament_id=eq.${tournament.id}`,
         },
         () => {
-          fetchRoomData();
+          void fetchRoomData();
         }
       )
       .subscribe();
@@ -188,38 +191,36 @@ export function useGameRoom(code: string) {
 
   // Countdown Timers & Game State Machine
   useEffect(() => {
-    if (!tournament) return;
-
-    if (tournament.status === 'lobby') {
-      setGameState('lobby');
+    if (!tournament || tournament.status !== 'active' || !tournament.current_question_ends_at) {
       return;
     }
 
-    if (tournament.status === 'completed') {
-      setGameState('completed');
-      return;
-    }
+    const endsAtMs = new Date(tournament.current_question_ends_at).getTime();
 
-    if (tournament.status === 'active' && tournament.current_question_ends_at) {
-      const endsAtMs = new Date(tournament.current_question_ends_at).getTime();
+    const interval = setInterval(() => {
+      const nowMs = Date.now();
+      const diffSec = Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000));
+      setSecondsLeft(diffSec);
 
-      const interval = setInterval(() => {
-        const nowMs = Date.now();
-        const diffSec = Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000));
-        setSecondsLeft(diffSec);
+      if (diffSec > 0) {
+        setIsRevealPhase(false);
+        setRevealSecondsLeft(5);
+        autoAdvanceFiredRef.current = false;
+      } else {
+        setIsRevealPhase(true);
+      }
+    }, 250);
 
-        if (diffSec > 0) {
-          setGameState('active_question');
-          setRevealSecondsLeft(5);
-          autoAdvanceFiredRef.current = false;
-        } else {
-          setGameState('question_reveal');
-        }
-      }, 250);
-
-      return () => clearInterval(interval);
-    }
+    return () => clearInterval(interval);
   }, [tournament]);
+
+  const gameState: GameState = !tournament || tournament.status === 'lobby'
+    ? 'lobby'
+    : tournament.status === 'completed'
+    ? 'completed'
+    : isRevealPhase
+    ? 'question_reveal'
+    : 'active_question';
 
   // Reveal Countdown & Automatic Host Advance
   useEffect(() => {
@@ -247,8 +248,8 @@ export function useGameRoom(code: string) {
     try {
       await startTournamentAction(tournament.id);
       await fetchRoomData();
-    } catch (err: any) {
-      alert(err.message || 'Failed to start game.');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to start game.');
     }
   };
 
@@ -259,8 +260,8 @@ export function useGameRoom(code: string) {
       setSubmittingAnswer(true);
       await submitAnswerAction(tournament.id, currentQuestion.id, optionIndex);
       await fetchRoomData();
-    } catch (err: any) {
-      alert(err.message || 'Failed to submit answer.');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to submit answer.');
     } finally {
       setSubmittingAnswer(false);
     }

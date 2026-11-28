@@ -31,8 +31,8 @@ export default function ForgotPasswordPage() {
       }
 
       setMessage('Password reset instructions have been sent to your email.');
-    } catch (err: any) {
-      setError(err?.message || 'Unable to send the reset email.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to send the reset email.');
     } finally {
       setLoading(false);
     }

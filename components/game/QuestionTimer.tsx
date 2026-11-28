@@ -13,7 +13,6 @@ interface QuestionTimerProps {
 
 /**
  * Circular SVG countdown timer driven by the server's `current_question_ends_at`.
- * Uses client/server delta for accurate synchronization.
  */
 export const QuestionTimer: React.FC<QuestionTimerProps> = ({
   endsAt,
@@ -23,11 +22,13 @@ export const QuestionTimer: React.FC<QuestionTimerProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
   const rafRef = useRef<number | null>(null);
   const onTickRef = useRef(onTick);
-  onTickRef.current = onTick;
+
+  useEffect(() => {
+    onTickRef.current = onTick;
+  }, [onTick]);
 
   useEffect(() => {
     if (!endsAt) {
-      setSecondsLeft(totalSeconds);
       return;
     }
 
@@ -47,16 +48,18 @@ export const QuestionTimer: React.FC<QuestionTimerProps> = ({
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
     };
-  }, [endsAt, totalSeconds]);
+  }, [endsAt]);
+
+  const displaySeconds = endsAt ? secondsLeft : totalSeconds;
 
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
-  const progress = Math.max(0, Math.min(1, secondsLeft / totalSeconds));
+  const progress = Math.max(0, Math.min(1, displaySeconds / totalSeconds));
   const dashOffset = circumference * (1 - progress);
 
-  // Color transitions: green → yellow → red
-  const isUrgent = secondsLeft <= 5;
-  const isWarning = secondsLeft <= 10 && secondsLeft > 5;
+  // Color transitions: violet → yellow → red
+  const isUrgent = displaySeconds <= 5;
+  const isWarning = displaySeconds <= 10 && displaySeconds > 5;
 
   const ringColor = isUrgent
     ? '#f87171' // red-400
@@ -105,7 +108,7 @@ export const QuestionTimer: React.FC<QuestionTimerProps> = ({
       {/* Centered number */}
       <div className="absolute inset-0 flex items-center justify-center rotate-0">
         <span className={`text-3xl font-black tabular-nums ${textColor}`}>
-          {secondsLeft}
+          {displaySeconds}
         </span>
       </div>
     </div>

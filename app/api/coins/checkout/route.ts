@@ -3,11 +3,17 @@ import { createClient } from '@/lib/supabase/server';
 import { COIN_PACKAGES } from '@/lib/coins/config';
 
 function buildDemoReference(packKey: string) {
-  return `demo_${packKey}_${Date.now()}`;
+  return `demo_${packKey}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export async function POST(request: Request) {
   try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
     const { packKey } = await request.json();
     const selectedPack = COIN_PACKAGES.find((pack) => pack.key === packKey);
 
@@ -15,9 +21,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unsupported coin pack selected.' }, { status: 400 });
     }
 
-    const supabase = await createClient();
-    const { data: walletData, error: walletError } = await supabase.rpc('ensure_user_wallet');
-
+    const { error: walletError } = await supabase.rpc('ensure_user_wallet');
     if (walletError) {
       return NextResponse.json({ error: walletError.message || 'Unable to create wallet.' }, { status: 500 });
     }
@@ -26,15 +30,13 @@ export async function POST(request: Request) {
     const paystackPublicKey = process.env.PAYSTACK_PUBLIC_KEY;
 
     if (!paystackSecretKey || !paystackPublicKey) {
-      await supabase.rpc('purchase_coin_pack', { p_pack_key: selectedPack.key });
-
       return NextResponse.json({
         mode: 'demo',
         reference: buildDemoReference(selectedPack.key),
         packKey: selectedPack.key,
         coins: selectedPack.coins,
         amountNaira: selectedPack.priceNaira,
-        message: 'Demo checkout succeeded. Real Paystack credentials are not configured in this environment.',
+        message: 'Demo checkout ready. Confirming purchase via verification endpoint.',
       });
     }
 
@@ -47,7 +49,8 @@ export async function POST(request: Request) {
       publicKey: paystackPublicKey,
       message: 'Paystack checkout ready.',
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Unable to initiate coin purchase.' }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unable to initiate coin purchase.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

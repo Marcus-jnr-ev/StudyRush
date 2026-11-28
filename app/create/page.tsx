@@ -54,9 +54,9 @@ export default function CreateTournamentPage() {
       setRoomCode(shell.code);
       persistRoomSession(shell.tournamentId, shell.playerId);
       setStep('upload');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Create tournament error:', err);
-      setError(err.message || 'Failed to create tournament.');
+      setError(err instanceof Error ? err.message : 'Failed to create tournament.');
     } finally {
       setSubmitting(false);
     }
@@ -94,9 +94,9 @@ export default function CreateTournamentPage() {
       setStep('generate');
       setGenerationStatus('Analyzing your study material…');
       await runGeneration();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err.message || 'Error during upload. Please try again.');
+      setError(err instanceof Error ? err.message : 'Error during upload. Please try again.');
       setStep('error');
     }
   };
@@ -114,9 +114,9 @@ export default function CreateTournamentPage() {
       if (!genRes.ok) throw new Error(genData.error || 'Generation failed');
       setGenerationStatus('Questions ready!');
       setStep('ready');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err.message || 'AI generation failed. You can retry.');
+      setError(err instanceof Error ? err.message : 'AI generation failed. You can retry.');
       setStep('error');
     }
   };

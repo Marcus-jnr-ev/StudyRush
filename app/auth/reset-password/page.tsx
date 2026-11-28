@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -39,8 +39,8 @@ export default function ResetPasswordPage() {
 
       setMessage('Password updated successfully.');
       router.push('/auth/signin');
-    } catch (err: any) {
-      setError(err?.message || 'Unable to update password.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to update password.');
     } finally {
       setLoading(false);
     }
@@ -136,14 +136,14 @@ export default function ResetPasswordPage() {
 
             {error && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-                <CheckCircle2 className="mt-0.5 h-4 w-4" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             {message && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-                <CheckCircle2 className="mt-0.5 h-4 w-4" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{message}</span>
               </div>
             )}

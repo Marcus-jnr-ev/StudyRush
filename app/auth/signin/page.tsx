@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, Chrome, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Chrome, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -38,10 +38,30 @@ export default function SignInPage() {
       const next = params.get('next') || '/';
       setMessage('Signed in successfully.');
       router.push(next);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to sign in. Please try again.');
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
+    setError('');
+    setMessage('');
+    try {
+      const supabase = createClient();
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get('next') || '/dashboard';
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}${next}`,
+        },
+      });
+      if (oauthError) throw oauthError;
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : `Unable to sign in with ${provider}.`);
     }
   };
 
@@ -157,10 +177,10 @@ export default function SignInPage() {
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button variant="secondary" size="md" className="w-full gap-2">
+              <Button type="button" variant="secondary" size="md" className="w-full gap-2" onClick={() => handleOAuthSignIn('google')}>
                 <Chrome className="h-4 w-4" /> Google
               </Button>
-              <Button variant="secondary" size="md" className="w-full gap-2">
+              <Button type="button" variant="secondary" size="md" className="w-full gap-2" onClick={() => handleOAuthSignIn('apple')}>
                 <Lock className="h-4 w-4" /> Apple
               </Button>
             </div>
@@ -174,14 +194,14 @@ export default function SignInPage() {
 
             {error && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-                <CheckCircle2 className="mt-0.5 h-4 w-4" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             {message && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-                <CheckCircle2 className="mt-0.5 h-4 w-4" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{message}</span>
               </div>
             )}

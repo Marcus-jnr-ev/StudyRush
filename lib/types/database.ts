@@ -131,7 +131,7 @@ export interface Database {
           is_correct: boolean;
           points_awarded?: number;
         };
-        Update: {};
+        Update: Record<string, never>;
       };
       user_wallets: {
         Row: {

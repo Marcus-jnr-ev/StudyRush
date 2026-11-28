@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Coins, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -9,23 +9,34 @@ import { Badge } from '@/components/ui/badge';
 import { COIN_PACKAGES } from '@/lib/coins/config';
 
 export default function WalletPage() {
-  const [balance, setBalance] = useState<number>(5);
+  const [balance, setBalance] = useState<number>(0);
   const [processing, setProcessing] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  const loadBalance = async () => {
-    try {
-      const res = await fetch('/api/coins/balance');
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Unable to load wallet');
-      setBalance(Number(payload.balance ?? 0));
-    } catch (error: any) {
-      setStatus(error.message || 'Unable to load wallet.');
-    }
-  };
+  const loadBalance = useCallback(async () => {
+    const res = await fetch('/api/coins/balance');
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.error || 'Unable to load wallet');
+    setBalance(Number(payload.balance ?? 0));
+  }, []);
 
   useEffect(() => {
-    loadBalance();
+    let active = true;
+    fetch('/api/coins/balance')
+      .then(async (res) => {
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.error || 'Unable to load wallet');
+        if (active) setBalance(Number(payload.balance ?? 0));
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setStatus(error instanceof Error ? error.message : 'Unable to load wallet.');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handlePurchase = async (packKey: string) => {
@@ -60,8 +71,8 @@ export default function WalletPage() {
 
       await loadBalance();
       setStatus(`Purchase complete. ${verifyData.balance} coins available.`);
-    } catch (error: any) {
-      setStatus(error.message || 'Purchase failed.');
+    } catch (error: unknown) {
+      setStatus(error instanceof Error ? error.message : 'Purchase failed.');
     } finally {
       setProcessing(null);
     }

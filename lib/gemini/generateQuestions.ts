@@ -1,3 +1,4 @@
+import { createPartFromUri, createUserContent } from '@google/genai';
 import { getGeminiClient, getGeminiModel } from './client';
 import { z } from 'zod';
 
@@ -29,8 +30,13 @@ export async function generateQuestionsFromPdfBuffer(
     file: blob,
     config: {
       mimeType: 'application/pdf',
+      displayName: fileName,
     },
   });
+
+  if (!uploadedFile.uri || !uploadedFile.mimeType) {
+    throw new Error('Gemini Files API did not return a valid file URI.');
+  }
 
   try {
     const prompt = `
@@ -62,10 +68,10 @@ Return structured JSON conforming to this schema:
     // 2. Call Gemini model with structured JSON response
     const response = await ai.models.generateContent({
       model: modelName,
-      contents: [
-        uploadedFile,
+      contents: createUserContent([
+        createPartFromUri(uploadedFile.uri, uploadedFile.mimeType),
         prompt,
-      ],
+      ]),
       config: {
         responseMimeType: 'application/json',
       },
@@ -77,7 +83,7 @@ Return structured JSON conforming to this schema:
     }
 
     // 3. Parse JSON output
-    let rawJson: any;
+    let rawJson: unknown;
     try {
       rawJson = JSON.parse(responseText);
     } catch {

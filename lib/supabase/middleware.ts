@@ -45,7 +45,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && pathname.startsWith('/auth')) {
+  if (user && pathname.startsWith('/auth') && pathname !== '/auth/reset-password') {
     return NextResponse.redirect(new URL('/', request.url));
   }
 

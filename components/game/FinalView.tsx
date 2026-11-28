@@ -41,7 +41,7 @@ export const FinalView: React.FC<FinalViewProps> = ({
         </div>
 
         <p className="text-xs text-slate-400">
-          Tournament <span className="font-semibold text-slate-200">"{tournamentName}"</span> Completed!
+          Tournament <span className="font-semibold text-slate-200">&ldquo;{tournamentName}&rdquo;</span> Completed!
         </p>
       </Card>
 

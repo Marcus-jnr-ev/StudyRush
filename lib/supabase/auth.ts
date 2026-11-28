@@ -13,7 +13,7 @@ export async function requireAuthenticatedUser() {
 
 export async function requireAuthenticatedUserForServer(supabase: {
   auth: {
-    getUser: () => Promise<{ data: { user: any | null }; error: any | null }>;
+    getUser: () => Promise<{ data: { user: unknown | null }; error: unknown | null }>;
   };
 }) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();

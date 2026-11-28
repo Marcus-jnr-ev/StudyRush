@@ -40,9 +40,9 @@ export default function JoinTournamentPage() {
       const res = await joinTournamentAction(trimmedCode, trimmedNickname);
       persistRoomSession(res.tournamentId, res.playerId);
       router.push(`/room/${res.code}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Join tournament error:', err);
-      setError(err.message || 'Failed to join tournament. Please verify the room code.');
+      setError(err instanceof Error ? err.message : 'Failed to join tournament. Please verify the room code.');
     } finally {
       setSubmitting(false);
     }
