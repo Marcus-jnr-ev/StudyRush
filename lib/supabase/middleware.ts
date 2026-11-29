@@ -40,13 +40,16 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (isProtectedPath && !user) {
-    const redirectUrl = new URL('/auth/signin', request.url);
-    redirectUrl.searchParams.set('next', pathname + request.nextUrl.search);
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(new URL('/auth/signin', request.url));
   }
 
-  if (user && pathname.startsWith('/auth') && pathname !== '/auth/reset-password') {
-    return NextResponse.redirect(new URL('/', request.url));
+  if (
+    user &&
+    pathname.startsWith('/auth') &&
+    pathname !== '/auth/reset-password' &&
+    pathname !== '/auth/callback'
+  ) {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   return supabaseResponse;

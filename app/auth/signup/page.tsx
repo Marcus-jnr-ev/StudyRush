@@ -34,14 +34,14 @@ export default function SignUpPage() {
 
     try {
       const supabase = createClient();
-      const { error: signUpError } = await supabase.auth.signUp({
+      const { data, error: signUpError } = await supabase.auth.signUp({
         email: form.email,
         password: form.password,
         options: {
           data: {
             full_name: form.fullName,
           },
-          emailRedirectTo: `${window.location.origin}/`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
 
@@ -49,8 +49,13 @@ export default function SignUpPage() {
         throw signUpError;
       }
 
-      setMessage('Account created. Check your inbox to confirm your email before signing in.');
-      router.push('/auth/signin');
+      if (data.session) {
+        router.replace('/dashboard');
+        router.refresh();
+        return;
+      }
+
+      setMessage('Account created. Check your inbox to confirm your email. You will be taken to your dashboard after confirming.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to create your account.');
     } finally {

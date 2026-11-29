@@ -353,7 +353,7 @@ export default function LandingPage() {
                   </button>
                 </Link>
 
-                <Link href="#section-2" className="flex-1 sm:flex-initial">
+                <Link href="/auth/signup" className="flex-1 sm:flex-initial">
                   <button className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#7C5CFC]/30 bg-[#141B2D]/80 px-7 py-3.5 text-base font-semibold text-[#F8FAFC] backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#7C5CFC] hover:bg-[#141B2D]">
                     <Sparkles className="h-4 w-4 text-[#A78BFA]" />
                     Explore app

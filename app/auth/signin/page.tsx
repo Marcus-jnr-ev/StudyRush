@@ -2,15 +2,24 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Chrome, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
 
+const subscribeToLocation = () => () => {};
+const getCallbackError = () => new URLSearchParams(window.location.search).get('error') === 'callback';
+const getServerCallbackError = () => false;
+
 export default function SignInPage() {
   const router = useRouter();
+  const callbackError = useSyncExternalStore(
+    subscribeToLocation,
+    getCallbackError,
+    getServerCallbackError
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,10 +43,8 @@ export default function SignInPage() {
         throw signInError;
       }
 
-      const params = new URLSearchParams(window.location.search);
-      const next = params.get('next') || '/';
       setMessage('Signed in successfully.');
-      router.push(next);
+      router.replace('/dashboard');
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
@@ -51,12 +58,10 @@ export default function SignInPage() {
     setMessage('');
     try {
       const supabase = createClient();
-      const params = new URLSearchParams(window.location.search);
-      const next = params.get('next') || '/dashboard';
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}${next}`,
+          redirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       if (oauthError) throw oauthError;
@@ -192,10 +197,10 @@ export default function SignInPage() {
               </Link>
             </p>
 
-            {error && (
+            {(error || callbackError) && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
+                <span>{error || 'We could not complete sign-in. Please try again.'}</span>
               </div>
             )}
 
