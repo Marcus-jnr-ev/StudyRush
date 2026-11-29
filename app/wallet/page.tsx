@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Coins, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { COIN_PACKAGES } from '@/lib/coins/config';
 
 export default function WalletPage() {
+  const router = useRouter();
   const [balance, setBalance] = useState<number>(0);
   const [processing, setProcessing] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -19,6 +21,31 @@ export default function WalletPage() {
     if (!res.ok) throw new Error(payload.error || 'Unable to load wallet');
     setBalance(Number(payload.balance ?? 0));
   }, []);
+
+  const verifyPurchase = useCallback(async (reference: string) => {
+    setProcessing('verification');
+    setStatus('Verifying your Paystack payment…');
+
+    try {
+      const verifyRes = await fetch('/api/coins/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(verifyData.error || 'Unable to verify payment.');
+      }
+
+      await loadBalance();
+      setStatus(`Payment confirmed. ${verifyData.balance} coins available.`);
+      router.replace('/wallet');
+    } catch (error: unknown) {
+      setStatus(error instanceof Error ? error.message : 'Payment verification failed.');
+    } finally {
+      setProcessing(null);
+    }
+  }, [loadBalance, router]);
 
   useEffect(() => {
     let active = true;
@@ -34,10 +61,15 @@ export default function WalletPage() {
         }
       });
 
+    const reference = new URLSearchParams(window.location.search).get('reference');
+    if (reference) {
+      void Promise.resolve().then(() => verifyPurchase(reference));
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [verifyPurchase]);
 
   const handlePurchase = async (packKey: string) => {
     setProcessing(packKey);
@@ -55,22 +87,11 @@ export default function WalletPage() {
         throw new Error(checkoutData.error || 'Unable to start checkout.');
       }
 
-      const verifyRes = await fetch('/api/coins/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          reference: checkoutData.reference,
-          packKey: checkoutData.packKey,
-        }),
-      });
-
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || 'Unable to complete purchase.');
+      if (typeof checkoutData.authorizationUrl !== 'string') {
+        throw new Error('Paystack did not return a checkout link.');
       }
 
-      await loadBalance();
-      setStatus(`Purchase complete. ${verifyData.balance} coins available.`);
+      window.location.assign(checkoutData.authorizationUrl);
     } catch (error: unknown) {
       setStatus(error instanceof Error ? error.message : 'Purchase failed.');
     } finally {

@@ -1,7 +1,6 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { COIN_PACKAGES, type CoinPackKey } from '@/lib/coins/config';
 
 export async function getWalletBalanceAction() {
   const supabase = await createClient();
@@ -25,29 +24,6 @@ export async function ensureWalletAction() {
   }
 
   return {
-    balance: Number((data as { balance?: number } | null)?.balance ?? 0),
-  };
-}
-
-export async function purchaseCoinPackAction(packKey: CoinPackKey) {
-  const supabase = await createClient();
-
-  const selectedPack = COIN_PACKAGES.find((pack) => pack.key === packKey);
-  if (!selectedPack) {
-    throw new Error('Unsupported coin pack selected.');
-  }
-
-  const { data, error } = await supabase.rpc('purchase_coin_pack', {
-    p_pack_key: packKey,
-  });
-
-  if (error) {
-    console.error('Failed to purchase coin pack:', error);
-    throw new Error(error.message || 'Unable to complete purchase.');
-  }
-
-  return {
-    pack: selectedPack,
     balance: Number((data as { balance?: number } | null)?.balance ?? 0),
   };
 }

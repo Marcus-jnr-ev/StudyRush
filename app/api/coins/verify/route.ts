@@ -1,7 +1,22 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { COIN_PACKAGES } from '@/lib/coins/config';
-import { purchaseCoinPackAction } from '@/lib/coins/actions';
+import { creditVerifiedCoinPack, isCoinPurchaseCreditReady } from '@/lib/coins/admin-actions';
+
+type PaystackVerificationResponse = {
+  status?: boolean;
+  message?: string;
+  data?: {
+    amount?: number;
+    currency?: string;
+    reference?: string;
+    status?: string;
+    metadata?: {
+      pack_key?: string;
+      user_id?: string;
+    };
+  };
+};
 
 export async function POST(request: Request) {
   try {
@@ -11,76 +26,63 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
-    const { reference, packKey } = await request.json();
-
-    if (typeof reference !== 'string' || !reference.trim() || typeof packKey !== 'string') {
-      return NextResponse.json({ error: 'reference and packKey are required.' }, { status: 400 });
-    }
-
-    const selectedPack = COIN_PACKAGES.find((pack) => pack.key === packKey);
-    if (!selectedPack) {
-      return NextResponse.json({ error: 'Unsupported coin pack selected.' }, { status: 400 });
-    }
-
-    // Idempotency guard: prevent double-crediting the same payment reference
-    const { data: existingTx } = await supabase
-      .from('coin_transactions')
-      .select('id, balance_after')
-      .eq('user_id', user.id)
-      .contains('metadata', { reference })
-      .limit(1)
-      .maybeSingle();
-
-    if (existingTx) {
-      return NextResponse.json({
-        success: true,
-        reference,
-        balance: Number(existingTx.balance_after ?? 0),
-        alreadyProcessed: true,
-      });
+    const body: unknown = await request.json();
+    const reference = typeof body === 'object' && body !== null && 'reference' in body
+      ? body.reference
+      : undefined;
+    if (typeof reference !== 'string' || !reference.trim()) {
+      return NextResponse.json({ error: 'A valid payment reference is required.' }, { status: 400 });
     }
 
     const paystackSecretKey = process.env.PAYSTACK_SECRET_KEY;
-
     if (!paystackSecretKey) {
-      if (!reference.startsWith(`demo_${selectedPack.key}_`)) {
-        return NextResponse.json({ error: 'Invalid demo checkout reference.' }, { status: 400 });
+      return NextResponse.json({ error: 'Paystack is not configured. Coin purchases are unavailable.' }, { status: 503 });
+    }
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json({ error: 'Secure coin purchase crediting is not configured.' }, { status: 503 });
+    }
+    if (!(await isCoinPurchaseCreditReady())) {
+      return NextResponse.json({ error: 'Secure coin purchase crediting is not ready. Please try again later.' }, { status: 503 });
+    }
+
+    const response = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${paystackSecretKey}` },
+        cache: 'no-store',
       }
+    );
+    const payload = await response.json() as PaystackVerificationResponse;
+    const transaction = payload.data;
 
-      const result = await purchaseCoinPackAction(selectedPack.key);
-      return NextResponse.json({
-        success: true,
-        reference,
-        balance: result.balance,
-        mode: 'demo',
-      });
+    if (!response.ok || !payload.status || !transaction) {
+      return NextResponse.json({ error: 'Unable to verify this Paystack payment.' }, { status: 502 });
     }
 
-    // Paystack live verification path: server-authoritative amount & status check
-    const verificationUrl = `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`;
-    const response = await fetch(verificationUrl, {
-      headers: {
-        Authorization: `Bearer ${paystackSecretKey}`,
-      },
-    });
-
-    const payload = await response.json();
-    const expectedAmountKobo = selectedPack.priceNaira * 100;
+    const selectedPack = COIN_PACKAGES.find((pack) => pack.key === transaction.metadata?.pack_key);
     if (
-      !response.ok ||
-      payload?.data?.status !== 'success' ||
-      Number(payload?.data?.amount) !== expectedAmountKobo ||
-      (payload?.data?.currency && payload.data.currency !== 'NGN')
+      transaction.status !== 'success' ||
+      transaction.reference !== reference ||
+      transaction.metadata?.user_id !== user.id ||
+      !selectedPack ||
+      Number(transaction.amount) !== selectedPack.priceNaira * 100 ||
+      transaction.currency !== 'NGN'
     ) {
-      return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
+      return NextResponse.json({ error: 'Payment verification failed. No coins were added.' }, { status: 400 });
     }
 
-    const result = await purchaseCoinPackAction(selectedPack.key);
+    const result = await creditVerifiedCoinPack(
+      user.id,
+      selectedPack.key,
+      reference,
+      Number(transaction.amount)
+    );
+
     return NextResponse.json({
       success: true,
       reference,
       balance: result.balance,
-      mode: 'paystack',
+      alreadyProcessed: result.alreadyProcessed,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unable to verify purchase.';

@@ -91,9 +91,10 @@ flowchart TD
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `GEMINI_API_KEY`
    - `GEMINI_MODEL` (optional, defaults to `gemini-2.5-flash`)
-   - `PAYSTACK_PUBLIC_KEY` / `PAYSTACK_SECRET_KEY` (optional; omit for demo checkout mode)
+   - `PAYSTACK_SECRET_KEY` (required for live coin-pack purchases; purchases are disabled if missing)
+   - `SUPABASE_SERVICE_ROLE_KEY` (required for securely crediting verified purchases; keep server-only)
 
-3. **Run Supabase migrations** in `supabase/migrations/` in chronological order.
+3. **Run Supabase migrations** in `supabase/migrations/` in chronological order, including `20261129000000_verified_paystack_coin_purchases.sql`.
 
 4. **Verify & run locally**
 

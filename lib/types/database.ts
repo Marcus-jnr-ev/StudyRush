@@ -211,9 +211,13 @@ export interface Database {
         Args: Record<PropertyKey, never>;
         Returns: number;
       };
-      purchase_coin_pack: {
-        Args: { p_pack_key: string };
-        Returns: { balance: number };
+      coin_purchase_credit_ready: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      credit_verified_coin_pack: {
+        Args: { p_user_id: string; p_pack_key: string; p_reference: string; p_amount_kobo: number };
+        Returns: { balance: number; already_processed: boolean };
       };
       deduct_coins: {
         Args: { p_amount: number; p_reason: string };
