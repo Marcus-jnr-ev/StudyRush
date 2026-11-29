@@ -94,7 +94,7 @@ flowchart TD
    - `PAYSTACK_SECRET_KEY` (required for live coin-pack purchases; purchases are disabled if missing)
    - `SUPABASE_SERVICE_ROLE_KEY` (required for securely crediting verified purchases; keep server-only)
 
-3. **Run Supabase migrations** in `supabase/migrations/` in chronological order, including `20261129000000_verified_paystack_coin_purchases.sql`.
+3. **Run Supabase migrations** in `supabase/migrations/` in chronological order, including `20261129000000_verified_paystack_coin_purchases.sql` and `20261129000001_tournament_material_storage_policies.sql`.
 
 4. **Verify & run locally**
 

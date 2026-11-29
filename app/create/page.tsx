@@ -31,6 +31,7 @@ export default function CreateTournamentPage() {
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [generationStatus, setGenerationStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [failureStage, setFailureStage] = useState<'upload' | 'generation'>('upload');
   const [retrying, setRetrying] = useState(false);
 
   // ---------- 1️⃣ Create tournament shell ----------
@@ -70,6 +71,7 @@ export default function CreateTournamentPage() {
     }
 
     setError(null);
+    setFailureStage('upload');
     setUploadedFileName(file.name);
 
     try {
@@ -97,6 +99,7 @@ export default function CreateTournamentPage() {
     } catch (err: unknown) {
       console.error(err);
       setError(err instanceof Error ? err.message : 'Error during upload. Please try again.');
+      setFailureStage('upload');
       setStep('error');
     }
   };
@@ -117,6 +120,7 @@ export default function CreateTournamentPage() {
     } catch (err: unknown) {
       console.error(err);
       setError(err instanceof Error ? err.message : 'AI generation failed. You can retry.');
+      setFailureStage('generation');
       setStep('error');
     }
   };
@@ -138,6 +142,7 @@ export default function CreateTournamentPage() {
   const handleRetry = async () => {
     setRetrying(true);
     setError(null);
+    setFailureStage('generation');
     setStep('generate');
     await runGeneration();
     setRetrying(false);
@@ -247,7 +252,9 @@ export default function CreateTournamentPage() {
         <AlertTriangle className="w-6 h-6 text-rose-400" />
       </div>
       <div>
-        <p className="text-sm font-semibold text-rose-300 mb-1">Generation Failed</p>
+        <p className="text-sm font-semibold text-rose-300 mb-1">
+          {failureStage === 'upload' ? 'Upload Failed' : 'Generation Failed'}
+        </p>
         <p className="text-xs text-slate-400">{error}</p>
       </div>
       <div className="flex flex-col gap-2">
